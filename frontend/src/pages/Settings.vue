@@ -82,6 +82,38 @@
 							/>
 						</div>
 					</div>
+
+					<!-- SSL / GoDaddy -->
+					<div>
+						<h3 class="mb-3 text-sm font-semibold text-ink-gray-8">
+							SSL / GoDaddy
+						</h3>
+						<div class="grid grid-cols-2 gap-4">
+							<FormControl
+								label="GoDaddy API Key"
+								v-model="form.godaddy_api_key"
+								type="text"
+								description="From developer.godaddy.com/keys"
+							/>
+							<FormControl
+								label="GoDaddy API Secret"
+								v-model="form.godaddy_api_secret"
+								type="password"
+							/>
+						</div>
+						<div class="mt-4">
+							<Button
+								variant="outline"
+								:loading="sslAction.loading"
+								@click="issueSSL"
+							>
+								Issue Wildcard SSL Certificate
+							</Button>
+							<p v-if="sslResult" class="mt-2 text-sm" :class="sslResult.success ? 'text-green-600' : 'text-red-600'">
+								{{ sslResult.message }}
+							</p>
+						</div>
+					</div>
 				</div>
 				<div v-else class="py-8 text-center text-sm text-ink-gray-5">
 					Loading settings...
@@ -108,10 +140,18 @@
 <script setup>
 import { ref, reactive, watch } from "vue";
 import { useRouter } from "vue-router";
-import { createDocumentResource, Dialog, FormControl, Button, ErrorMessage } from "frappe-ui";
+import {
+	createDocumentResource,
+	createResource,
+	Dialog,
+	FormControl,
+	Button,
+	ErrorMessage,
+} from "frappe-ui";
 
 const router = useRouter();
 const showDialog = ref(true);
+const sslResult = ref(null);
 
 const form = reactive({
 	base_domain: "",
@@ -125,6 +165,8 @@ const form = reactive({
 	wg_server_public_key: "",
 	container_memory_limit: "",
 	container_cpu_quota: "",
+	godaddy_api_key: "",
+	godaddy_api_secret: "",
 });
 
 const settings = createDocumentResource({
@@ -143,6 +185,8 @@ const settings = createDocumentResource({
 			wg_server_public_key: doc.wg_server_public_key || "",
 			container_memory_limit: doc.container_memory_limit || "",
 			container_cpu_quota: doc.container_cpu_quota || "",
+			godaddy_api_key: doc.godaddy_api_key || "",
+			godaddy_api_secret: doc.godaddy_api_secret || "",
 		});
 	},
 	setValue: {
@@ -152,8 +196,26 @@ const settings = createDocumentResource({
 	},
 });
 
+const sslAction = createResource({
+	url: "benchpress.api.issue_ssl_certificate",
+	onSuccess(data) {
+		sslResult.value = { success: true, message: data.message || "SSL certificate issued successfully! All sites upgraded to HTTPS." };
+	},
+	onError(err) {
+		sslResult.value = { success: false, message: err.message || "SSL certificate issuance failed." };
+	},
+});
+
 function saveSettings() {
 	settings.setValue.submit({ ...form });
+}
+
+function issueSSL() {
+	sslResult.value = null;
+	// Save first to ensure API key/secret are persisted
+	settings.setValue.submit({ ...form }).then(() => {
+		sslAction.submit({});
+	});
 }
 
 watch(showDialog, (val) => {

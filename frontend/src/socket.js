@@ -5,8 +5,9 @@ let socket = null;
 export function initSocket() {
 	const host = window.location.hostname;
 	const siteName = window.site_name;
-	const port = window.location.port ? `:${socketio_port}` : "";
-	const protocol = port ? "http" : "https";
+	const isDev = window.location.port !== "";
+	const port = isDev ? `:${socketio_port}` : "";
+	const protocol = window.location.protocol === "https:" ? "https" : "http";
 	const url = `${protocol}://${host}${port}/${siteName}`;
 
 	socket = io(url, {

@@ -24,7 +24,11 @@
   "container_memory_limit",
   "column_break_resource",
   "container_cpu_quota",
-  "wg_server_private_key"
+  "wg_server_private_key",
+  "ssl_section",
+  "godaddy_api_key",
+  "column_break_ssl",
+  "godaddy_api_secret"
  ],
  "fields": [
   {
@@ -131,6 +135,26 @@
    "fieldname": "wg_server_private_key",
    "fieldtype": "Password",
    "label": "WG Server Private Key"
+  },
+  {
+   "fieldname": "ssl_section",
+   "fieldtype": "Section Break",
+   "label": "SSL / GoDaddy"
+  },
+  {
+   "description": "GoDaddy API Key for automatic wildcard SSL certificate issuance",
+   "fieldname": "godaddy_api_key",
+   "fieldtype": "Data",
+   "label": "GoDaddy API Key"
+  },
+  {
+   "fieldname": "column_break_ssl",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "godaddy_api_secret",
+   "fieldtype": "Password",
+   "label": "GoDaddy API Secret"
   }
  ],
  "grid_page_length": 50,

@@ -130,16 +130,20 @@ def exec_in_container(
 	user: str = "frappe",
 	workdir: str = "/home/frappe",
 	environment: dict | None = None,
+	detach: bool = False,
 ) -> tuple[int, str]:
 	client = get_client()
 	container = client.containers.get(container_id)
-	exit_code, output = container.exec_run(
+	result = container.exec_run(
 		cmd=["bash", "-c", command],
 		user=user,
 		workdir=workdir,
 		environment=environment,
+		detach=detach,
 	)
-	return exit_code, output.decode("utf-8", errors="replace")
+	if detach:
+		return 0, ""
+	return result.exit_code, result.output.decode("utf-8", errors="replace")
 
 
 def write_file_to_container(container_id: str, content: str, path: str) -> None:

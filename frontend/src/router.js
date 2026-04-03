@@ -51,6 +51,11 @@ const routes = [
 		name: "Settings",
 		component: () => import("@/pages/Settings.vue"),
 	},
+	{
+		path: "/bench/:benchName/terminal",
+		name: "Terminal",
+		component: () => import("@/pages/Terminal.vue"),
+	},
 ];
 
 const router = createRouter({

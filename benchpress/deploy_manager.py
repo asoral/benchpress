@@ -236,11 +236,65 @@ def deploy_bench(bench_name: str) -> None:
 		if exit_code != 0:
 			raise Exception(f"linkuser.sh failed (exit {exit_code}): {output}")
 
+		# Start bench services (gunicorn, socketio, worker, scheduler)
+		append_log("=== Starting bench services ===")
+		services_script = f"""
+cd {bench_dir}
+nohup bench serve --port 8000 >> logs/web.log 2>&1 &
+nohup node {bench_dir}/apps/frappe/socketio.js >> logs/socketio.log 2>&1 &
+nohup bench worker >> logs/worker.log 2>&1 &
+nohup bench schedule >> logs/schedule.log 2>&1 &
+sleep 5
+echo "Services started"
+"""
+		exec_in_container(container_id, services_script, user="frappe", workdir=bench_dir)
+		append_log("Bench services started")
+
 		bench.ssh_password = ssh_password
 		bench.status = "Running"
 		bench.started_at = frappe.utils.now_datetime()
 		bench.save(ignore_permissions=True)
 		frappe.db.commit()
+
+		# Set up nginx reverse proxy for the default bench site
+		try:
+			from benchpress.nginx_manager import generate_nginx_config
+
+			settings = frappe.get_cached_doc("BenchPress Settings")
+			base_domain = settings.base_domain
+			if base_domain and bench.container_ip:
+				domain = f"{bench.bench_name}.{base_domain}"
+				import os
+
+				from benchpress.nginx_manager import (
+					NGINX_ENABLED_DIR,
+					NGINX_SITES_DIR,
+					_reload_nginx,
+					_site_cert_exists,
+					_wildcard_cert_exists,
+					_write_file,
+				)
+
+				ssl = _wildcard_cert_exists(base_domain) or _site_cert_exists(domain)
+				config = generate_nginx_config(domain, bench.container_ip, ssl=ssl)
+				conf_name = bench.bench_name + "." + base_domain
+				available_path = os.path.join(NGINX_SITES_DIR, conf_name)
+				enabled_path = os.path.join(NGINX_ENABLED_DIR, conf_name)
+				_write_file(available_path, config)
+				if not os.path.exists(enabled_path):
+					import subprocess
+					subprocess.run(["sudo", "ln", "-sf", available_path, enabled_path], check=True)
+				_reload_nginx()
+				bench.domain = domain
+				bench.save(ignore_permissions=True)
+				frappe.db.commit()
+				append_log(f"nginx configured: http{'s' if ssl else ''}://{domain}")
+		except Exception:
+			frappe.log_error(
+				title=f"nginx setup failed for bench {bench_name}",
+				message=frappe.get_traceback(),
+			)
+
 		append_log("=== Deploy complete ===", "success")
 		frappe.db.set_value("Deploy Log", deploy_log_name, "log_type", "success")
 		frappe.db.commit()

@@ -379,6 +379,17 @@ def _create_site_on_bench(site_doc_name: str) -> None:
 		site.save(ignore_permissions=True)
 		frappe.db.commit()
 
+		# Set up nginx reverse proxy for this site
+		try:
+			from benchpress.nginx_manager import setup_site_nginx
+
+			setup_site_nginx(site_doc_name)
+		except Exception:
+			frappe.log_error(
+				title=f"nginx setup failed for site {site_doc_name}",
+				message=frappe.get_traceback(),
+			)
+
 	except Exception:
 		site.reload()
 		site.status = "Error"
@@ -391,10 +402,53 @@ def _create_site_on_bench(site_doc_name: str) -> None:
 
 
 @frappe.whitelist()
+def issue_ssl_certificate() -> dict:
+	"""Issue a wildcard SSL cert for base_domain using GoDaddy DNS challenge."""
+	from benchpress.ssl_manager import issue_wildcard_cert
+
+	frappe.has_permission("BenchPress Settings", throw=True)
+	result = issue_wildcard_cert()
+	return result
+
+
+@frappe.whitelist()
 def get_user_context() -> dict:
 	"""Return the current user's role context for the frontend."""
 	return {
 		"is_admin": is_admin(),
 		"user": frappe.session.user,
 		"roles": frappe.get_roles(frappe.session.user),
+	}
+
+
+@frappe.whitelist()
+def exec_terminal_command(bench_name: str, command: str, workdir: str = "/home/frappe/frappe-bench") -> dict:
+	"""Execute a shell command inside the bench container and return output."""
+	require_bench_access(bench_name)
+
+	bench = frappe.get_doc("Bench Instance", bench_name)
+
+	if not bench.container_id:
+		frappe.throw(_("No container found for this bench instance."))
+
+	if bench.status != "Running":
+		frappe.throw(_("Bench is not running. Start the bench first."))
+
+	from benchpress.docker_manager import exec_in_container
+
+	# Sanitize workdir to prevent path traversal outside container scope
+	if ".." in workdir:
+		frappe.throw(_("Invalid working directory."))
+
+	exit_code, output = exec_in_container(
+		bench.container_id,
+		command,
+		user="frappe",
+		workdir=workdir,
+	)
+
+	return {
+		"exit_code": exit_code,
+		"output": output,
+		"workdir": workdir,
 	}

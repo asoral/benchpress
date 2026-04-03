@@ -47,7 +47,14 @@
 					@click="showDeployConfirm = true"
 					>Deploy</Button
 				>
-				<!-- Instance running: show Stop -->
+				<!-- Instance running: show Terminal + Stop -->
+				<Button
+					v-if="activeBench && activeBench.status === 'Running'"
+					variant="outline"
+					size="lg"
+					@click="openTerminal"
+					>Terminal</Button
+				>
 				<Button
 					v-if="activeBench && activeBench.status === 'Running'"
 					theme="red"
@@ -523,7 +530,7 @@
 
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useSocket } from "@/socket";
 import {
 	createResource,
@@ -542,6 +549,7 @@ import LogViewer from "@/components/LogViewer.vue";
 import { userContext } from "@/data/userContext";
 
 const route = useRoute();
+const router = useRouter();
 const labId = route.params.labId;
 const activeTab = ref(0);
 const showNewSite = ref(false);
@@ -602,10 +610,21 @@ const activeBench = computed(() => {
 const sites = createListResource({
 	doctype: "Bench Site",
 	fields: ["name", "site_name", "full_domain", "status"],
-	filters: computed(() => ({ bench: activeBench.value?.name || "" })),
+	filters: { bench: "" },
 	orderBy: "creation desc",
-	auto: computed(() => !!activeBench.value),
+	auto: false,
 });
+
+watch(
+	() => activeBench.value?.name,
+	(benchName) => {
+		if (benchName) {
+			sites.update({ filters: { bench: benchName } });
+			sites.reload();
+		}
+	},
+	{ immediate: true }
+);
 
 const deployLogs = createResource({
 	url: "benchpress.api.get_deploy_logs",
@@ -717,9 +736,11 @@ watch(
 	}
 );
 
-// Refetch when switching to log tabs (one-time fetch, not continuous)
+// Refetch when switching to log/sites tabs (one-time fetch, not continuous)
 watch(activeTab, (tab) => {
-	if (tab === 2) {
+	if (tab === 1 && activeBench.value) {
+		sites.reload();
+	} else if (tab === 2) {
 		if (activeBench.value && !deployComplete.value) {
 			fetchDeployLogs();
 		} else if (!activeBench.value) {
@@ -854,6 +875,11 @@ function createSite() {
 }
 
 const copyAlert = ref("");
+
+function openTerminal() {
+	if (!activeBench.value) return;
+	router.push({ name: "Terminal", params: { benchName: activeBench.value.name } });
+}
 
 function copyText(text) {
 	navigator.clipboard.writeText(text);

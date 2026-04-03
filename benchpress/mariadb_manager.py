@@ -192,7 +192,7 @@ def ensure_database_server() -> str:
 	"""
 	servers = frappe.get_all(
 		"Database Server",
-		filters={"status": ["in", ["Active", "Pending", "Stopped"]]},
+		filters={"status": ["in", ["Active", "Pending", "Stopped", "Error"]]},
 		fields=["name", "status"],
 		order_by="creation asc",
 		limit=1,
@@ -202,7 +202,7 @@ def ensure_database_server() -> str:
 		server = servers[0]
 		if server.status == "Stopped":
 			start_database_server(server.name)
-		elif server.status == "Pending":
+		elif server.status in ("Pending", "Error"):
 			setup_database_server(server.name)
 		return server.name
 

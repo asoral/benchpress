@@ -22,14 +22,23 @@ fi
 
 echo "[*] Provisioning user: $USERNAME for bench: $BENCH_NAME"
 
-# Rename frappe group and user to the dynamic username
-echo "[*] Renaming frappe user to $USERNAME..."
-groupmod -n "$USERNAME" frappe
-usermod --login "$USERNAME" --home "/home/$USERNAME" frappe
-ln -sfn /home/frappe "/home/$USERNAME"
-
-usermod --shell /bin/bash "$USERNAME"
-usermod -aG sudo "$USERNAME"
+# Set up the user — either reuse 'frappe' (if matching) or create a new one
+# linked to the same home. We never rename 'frappe' while it owns PID 1.
+if [ "$USERNAME" = "frappe" ]; then
+    echo "[*] Username is frappe, reusing existing user..."
+    usermod --shell /bin/bash frappe
+    usermod -aG sudo frappe
+else
+    echo "[*] Creating user $USERNAME linked to frappe home..."
+    if ! id "$USERNAME" &>/dev/null; then
+        useradd -m -s /bin/bash -G sudo "$USERNAME"
+    fi
+    # Point home to /home/frappe (where the bench lives)
+    usermod --home /home/frappe "$USERNAME"
+    ln -sfn /home/frappe "/home/$USERNAME"
+    usermod --shell /bin/bash "$USERNAME"
+    usermod -aG sudo "$USERNAME"
+fi
 
 echo "[*] Setting SSH password..."
 echo "$USERNAME:$SSH_PASSWORD" | chpasswd
@@ -60,7 +69,7 @@ fi
 BASHEOF
 fi
 
-chown -R "$USERNAME:$USERNAME" /home/frappe
+chown -R "$USERNAME" /home/frappe
 
 BENCH_DIR="/home/$USERNAME/frappe-bench"
 
